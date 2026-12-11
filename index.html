@@ -4,353 +4,473 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>품질 클레임 관제 대시보드</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <!-- 엑셀(.xlsx) 내보내기용 SheetJS -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
-    :root {
-      --bg: #F7F5F0;
-      --surface: #FFFFFF;
-      --coffee-dark: #3B2820;
-      --coffee-mid: #6F4E37;
-      --green-deep: #1E4D3B;
-      --green-soft: #E8F2EE;
-      --border: #E5DFD5;
-      --text-main: #2C221E;
-      --text-sub: #756861;
-      --alert-bg: #FDF2F2;
-      --alert-border: #E57373;
-      --alert-text: #B71C1C;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    /* 애플 SF Pro & Pretendard 시스템 타이포그래피 */
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
-      background-color: var(--bg);
-      color: var(--text-main);
-      line-height: 1.5;
-      padding-bottom: 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      background-color: #F5F5F7;
+      color: #1D1D1F;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
-    header {
-      background-color: var(--green-deep);
-      color: #FFFFFF;
-      padding: 18px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    /* 숫자 정렬 고정 (날짜, 건수 가독성 향상) */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
     }
-    header h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.3px; }
-    .refresh-btn {
-      background: rgba(255, 255, 255, 0.15);
-      color: #FFF;
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-    .refresh-btn:hover { background: rgba(255, 255, 255, 0.25); }
 
-    .container { max-width: 960px; margin: 20px auto; padding: 0 16px; }
+    /* 숫자 입력창 기본 화살표 제거 및 깔끔한 정렬 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
 
-    /* 경보 배너 및 드롭다운 */
-    .alert-banner {
-      display: none;
-      background: var(--alert-bg);
-      border: 1px solid var(--alert-border);
-      border-left: 5px solid var(--alert-text);
-      border-radius: 8px;
-      padding: 14px 16px;
-      margin-bottom: 18px;
-    }
-    .alert-banner.active { display: block; }
-    .alert-title {
-      color: var(--alert-text);
-      font-weight: 700;
-      font-size: 0.95rem;
-      margin-bottom: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .alert-hint {
-      font-size: 0.76rem;
-      font-weight: 500;
-      color: #991B1B;
-    }
-    .alert-list { list-style: none; font-size: 0.9rem; color: #7F1D1D; }
-    .alert-item-wrap { margin-top: 6px; }
-    .alert-item-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 9px 12px;
-      background: rgba(255, 255, 255, 0.75);
-      border: 1px solid #F3C6C6;
-      border-radius: 6px;
-      cursor: pointer;
-      user-select: none;
-      transition: background 0.15s ease;
-    }
-    .alert-item-header:hover { background: #FFFFFF; }
+    /* 경보 드롭다운 아코디언 애니메이션 */
     .alert-arrow {
-      font-size: 0.8rem;
-      color: var(--alert-text);
-      transition: transform 0.2s ease;
-      margin-left: 8px;
+      transition: transform 0.25s cubic-bezier(0.25, 0.1, 0.25, 1);
     }
     .alert-item-header.open .alert-arrow {
       transform: rotate(180deg);
     }
-
-    /* 드롭다운 발생 이력 패널 */
     .alert-dropdown {
       display: none;
-      background: #FFFFFF;
-      border: 1px solid #F3C6C6;
-      border-top: none;
-      border-radius: 0 0 6px 6px;
-      padding: 8px 12px;
-      margin-top: -2px;
     }
-    .alert-dropdown.open { display: block; }
-    .history-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 4px;
-      border-bottom: 1px dashed #EFE5E5;
-      font-size: 0.84rem;
-      color: var(--text-main);
-    }
-    .history-item:last-child { border-bottom: none; }
-    .history-store { font-weight: 600; color: var(--coffee-dark); }
-    .history-date { font-size: 0.78rem; color: var(--text-sub); }
-
-    /* 요약 카드 */
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
-    }
-    .card.clickable {
-      cursor: pointer;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .card.clickable:hover {
-      border-color: var(--alert-border);
-      box-shadow: 0 2px 8px rgba(183, 28, 28, 0.08);
-    }
-    .stat-label { font-size: 0.8rem; color: var(--text-sub); margin-bottom: 4px; }
-    .stat-value { font-size: 1.5rem; font-weight: 700; color: var(--coffee-dark); }
-    .stat-value.danger { color: var(--alert-text); }
-    .stat-sub-hint {
-      font-size: 0.74rem;
-      color: var(--alert-text);
-      margin-top: 2px;
-    }
-
-    /* 설정 및 액션 바 */
-    .controls-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-    .settings-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.88rem;
-      flex-wrap: wrap;
-    }
-    .settings-group input[type="number"] {
-      width: 56px;
-      padding: 6px 8px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      text-align: center;
-      font-size: 0.9rem;
-    }
-    .btn {
-      padding: 8px 14px;
-      border-radius: 6px;
-      border: none;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-coffee { background: var(--coffee-dark); color: #FFF; }
-    .btn-coffee:hover { background: var(--coffee-mid); }
-    .btn-green { background: var(--green-deep); color: #FFF; }
-    .btn-green:hover { opacity: 0.92; }
-
-    /* 검색 입력창 */
-    .search-box {
-      width: 100%;
-      padding: 10px 14px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.92rem;
-      margin-bottom: 14px;
-      background: #FFF;
-    }
-
-    /* 데이터 테이블 */
-    .table-wrap {
-      overflow-x: auto;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th {
-      background: var(--green-soft);
-      color: var(--green-deep);
-      text-align: left;
-      padding: 12px 14px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    td {
-      padding: 11px 14px;
-      border-top: 1px solid var(--border);
-      vertical-align: middle;
-    }
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 12px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      background: #EFEBE6;
-      color: var(--coffee-dark);
-    }
-    .empty-msg { text-align: center; padding: 32px; color: var(--text-sub); }
-
-    /* 수신일시 2줄 레이아웃 및 매장명 여백 확보 */
-    .date-cell {
-      white-space: nowrap;
-      line-height: 1.3;
-      width: 90px;
-    }
-    .date-main {
+    .alert-dropdown.open {
       display: block;
-      font-size: 0.84rem;
-      color: var(--text-main);
-      font-weight: 500;
-    }
-    .date-sub {
-      display: block;
-      font-size: 0.76rem;
-      color: var(--text-sub);
-    }
-    .store-cell {
-      min-width: 110px;
-      word-break: keep-all;
+      animation: fadeSlideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    @media (max-width: 600px) {
-      .summary-grid { grid-template-columns: 1fr; }
-      .controls-bar { flex-direction: column; align-items: stretch; }
+    @keyframes fadeSlideDown {
+      from {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* 새로고침 아이콘 회전 */
+    .spin-once {
+      animation: spin360 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
     }
   </style>
 </head>
-<body>
-  <header>
-    <h1>품질 클레임 관제 모니터</h1>
-    <button class="refresh-btn" onclick="loadDashboard()">새로고침</button>
+<body class="min-h-screen pb-14 selection:bg-[#0071E3]/15 selection:text-[#0071E3]">
+
+  <!-- Dynamic Island 스타일 플로팅 토스트 알림 (기존 alert 대체) -->
+  <div
+    id="appleToast"
+    role="status"
+    aria-live="polite"
+    class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-3 transition-all duration-300 ease-out"
+  >
+    <div class="flex items-center gap-2.5 bg-[#1D1D1F]/92 text-white backdrop-blur-xl px-4 py-2.5 rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.18)] border border-white/10 text-[13px] font-medium whitespace-nowrap">
+      <span id="toastIcon" class="flex items-center justify-center w-4 h-4 rounded-full bg-[#34C759] text-white">
+        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </span>
+      <span id="toastMessage">알림 메시지</span>
+    </div>
+  </div>
+
+  <!-- 애플 스타일 반투명 글래스 내비게이션 헤더 -->
+  <header class="sticky top-0 z-30 bg-[#F5F5F7]/80 backdrop-blur-xl border-b border-black/[0.06]">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- Apple App Icon 스타일 스퀴클 배지 -->
+        <div class="w-9 h-9 rounded-[10px] bg-gradient-to-b from-[#1D1D1F] to-[#3A3A3C] flex items-center justify-center text-white shadow-sm border border-black/10">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-[17px] font-semibold tracking-tight text-[#1D1D1F] leading-tight">
+            품질 클레임 관제
+          </h1>
+          <p id="lastSyncText" class="text-[11px] text-[#86868B] font-medium">
+            실시간 모니터링
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onclick="loadDashboard(true)"
+        class="inline-flex items-center gap-1.5 bg-white hover:bg-[#F2F2F7] active:scale-[0.97] text-[#1D1D1F] text-[13px] font-medium px-3.5 py-2 rounded-full border border-black/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all cursor-pointer"
+      >
+        <svg id="refreshIcon" class="w-3.5 h-3.5 text-[#0071E3]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+        </svg>
+        <span>새로고침</span>
+      </button>
+    </div>
   </header>
 
-  <main class="container">
-    <!-- 1. 기준 초과 경보 배너 (항목 클릭 시 발생이력 드롭다운 표시) -->
-    <section id="alertBanner" class="alert-banner">
-      <div class="alert-title">
-        <span id="alertTitle">🚨 경보 발생</span>
-        <span class="alert-hint">항목을 누르면 발생 이력이 열립니다</span>
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-5">
+
+    <!-- 1. Apple Critical Alert 스타일 경보 배너 (최근 설정 일수 내 데이터만 집계) -->
+    <section
+      id="alertBanner"
+      class="hidden bg-white rounded-[20px] border border-[#FF3B30]/25 shadow-[0_4px_24px_rgba(255,59,48,0.08)] overflow-hidden"
+    >
+      <div class="bg-[#FF3B30]/[0.07] px-5 py-3.5 border-b border-[#FF3B30]/10 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-[#FF3B30] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
+          </span>
+          <span id="alertTitle" class="text-[14px] font-semibold text-[#D70015] tracking-tight">
+            경보 발생
+          </span>
+        </div>
+        <span class="text-[12px] font-medium text-[#D70015]/80">
+          항목을 탭하여 발생 이력 확인
+        </span>
       </div>
-      <ul id="alertList" class="alert-list"></ul>
+      <ul id="alertList" class="divide-y divide-black/[0.05]"></ul>
     </section>
 
-    <!-- 2. 핵심 지표 요약 -->
-    <section class="summary-grid">
-      <div class="card">
-        <div class="stat-label">전체 수집 건수</div>
-        <div class="stat-value" id="totalCount">-</div>
+    <!-- 2. Apple Health / Bento 스타일 핵심 지표 요약 카드 -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <!-- 전체 수집 건수 -->
+      <div class="bg-white rounded-[20px] p-5 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[13px] font-medium text-[#86868B]">전체 수집 건수</span>
+          <span class="w-7 h-7 rounded-[8px] bg-[#0071E3]/10 text-[#0071E3] flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+            </svg>
+          </span>
+        </div>
+        <div id="totalCount" class="text-[28px] font-bold tracking-tight text-[#1D1D1F] tabular-nums leading-none">
+          -
+        </div>
       </div>
-      <div class="card clickable" id="alertSummaryCard" onclick="handleSummaryCardClick()">
-        <div class="stat-label">현재 경보 항목</div>
-        <div class="stat-value danger" id="alertCount">-</div>
-        <div class="stat-sub-hint" id="alertCardHint" style="display:none;">눌러서 발생 이력 보기 ▾</div>
+
+      <!-- 현재 경보 항목 (클릭 가능) -->
+      <div
+        id="alertSummaryCard"
+        onclick="handleSummaryCardClick()"
+        class="bg-white rounded-[20px] p-5 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:border-[#FF3B30]/30 hover:shadow-[0_4px_16px_rgba(255,59,48,0.08)] active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between"
+      >
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[13px] font-medium text-[#86868B]">현재 경보 항목</span>
+          <span class="w-7 h-7 rounded-[8px] bg-[#FF3B30]/10 text-[#FF3B30] flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+            </svg>
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <div id="alertCount" class="text-[28px] font-bold tracking-tight text-[#FF3B30] tabular-nums leading-none">
+            -
+          </div>
+          <span id="alertCardHint" class="hidden text-[12px] font-medium text-[#FF3B30] items-center gap-0.5">
+            이력 보기
+            <svg class="w-3.5 h-3.5 inline" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+          </span>
+        </div>
       </div>
-      <div class="card">
-        <div class="stat-label">적용 중인 경보 기준</div>
-        <div class="stat-value" id="currentRule" style="font-size: 1.15rem; padding-top: 4px;">-</div>
+
+      <!-- 적용 중인 경보 기준 -->
+      <div class="bg-white rounded-[20px] p-5 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[13px] font-medium text-[#86868B]">적용 경보 기준</span>
+          <span class="w-7 h-7 rounded-[8px] bg-[#5856D6]/10 text-[#5856D6] flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+            </svg>
+          </span>
+        </div>
+        <div id="currentRule" class="text-[20px] font-semibold tracking-tight text-[#1D1D1F] tabular-nums leading-tight">
+          -
+        </div>
       </div>
     </section>
 
-    <!-- 3. 기준 설정 및 엑셀 다운로드 -->
-    <section class="card controls-bar">
-      <div class="settings-group">
-        <span>최근</span>
-        <input type="number" id="inputDays" min="1" max="30" value="2" />
-        <span>일 내</span>
-        <input type="number" id="inputThreshold" min="1" max="50" value="3" />
-        <span>건 이상 경보</span>
-        <button class="btn btn-coffee" onclick="saveSettings()">기준 저장</button>
+    <!-- 3. iOS Inset Grouped 스타일 경보 기준 설정 및 엑셀 내보내기 바 -->
+    <section class="bg-white rounded-[20px] p-4 sm:px-5 sm:py-4 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+      <div class="flex flex-wrap items-center gap-2 text-[14px] text-[#1D1D1F]">
+        <span class="font-medium text-[#6E6E73]">최근</span>
+        <input
+          type="number"
+          id="inputDays"
+          min="1"
+          max="30"
+          value="2"
+          aria-label="경보 기준 일수"
+          class="w-14 h-9 bg-[#F2F2F7] focus:bg-white rounded-[10px] text-center font-semibold text-[#1D1D1F] tabular-nums border border-transparent focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 outline-none transition-all"
+        />
+        <span class="font-medium text-[#6E6E73]">일 내</span>
+        <input
+          type="number"
+          id="inputThreshold"
+          min="1"
+          max="50"
+          value="3"
+          aria-label="경보 기준 건수"
+          class="w-14 h-9 bg-[#F2F2F7] focus:bg-white rounded-[10px] text-center font-semibold text-[#1D1D1F] tabular-nums border border-transparent focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 outline-none transition-all"
+        />
+        <span class="font-medium text-[#6E6E73]">건 이상 경보</span>
+
+        <button
+          type="button"
+          onclick="saveSettings()"
+          class="ml-1 bg-[#0071E3] hover:bg-[#0077ED] active:scale-[0.97] text-white text-[13px] font-semibold px-4 h-9 rounded-full shadow-xs transition-all cursor-pointer"
+        >
+          기준 저장
+        </button>
       </div>
-      <div>
-        <button class="btn btn-green" onclick="downloadExcel()">엑셀(.xlsx) 다운로드</button>
+
+      <button
+        type="button"
+        onclick="downloadExcel()"
+        class="inline-flex items-center justify-center gap-1.5 bg-[#F2F2F7] hover:bg-[#E5E5EA] active:scale-[0.97] text-[#1D1D1F] text-[13px] font-semibold px-4 h-9 rounded-full transition-all cursor-pointer"
+      >
+        <svg class="w-4 h-4 text-[#0071E3]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        <span>Excel 내보내기</span>
+      </button>
+    </section>
+
+    <!-- 4. iOS Spotlight 스타일 검색창 및 데이터 리스트 카드 -->
+    <section class="space-y-3">
+      <!-- 검색 바 -->
+      <div class="relative flex items-center bg-[#E3E3E8]/70 focus-within:bg-white rounded-[14px] px-3.5 h-11 border border-transparent focus-within:border-[#0071E3]/50 focus-within:ring-4 focus-within:ring-[#0071E3]/10 transition-all">
+        <svg class="w-4 h-4 text-[#86868B] shrink-0 mr-2.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+        </svg>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="매장명, 제품명, 클레임 유형 검색"
+          oninput="handleSearchInput()"
+          class="w-full bg-transparent text-[14px] text-[#1D1D1F] placeholder-[#86868B] outline-none"
+        />
+        <button
+          type="button"
+          id="clearSearchBtn"
+          onclick="clearSearch()"
+          aria-label="검색어 지우기"
+          class="hidden w-5 h-5 rounded-full bg-[#86868B]/30 hover:bg-[#86868B]/50 text-white flex items-center justify-center shrink-0 ml-2 transition-colors cursor-pointer"
+        >
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 데이터 테이블 카드 -->
+      <div class="bg-white rounded-[20px] border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-black/[0.06] bg-[#FAFAFC]">
+                <th class="py-3 px-4 sm:px-5 text-[12px] font-semibold text-[#86868B] whitespace-nowrap">수신 일시</th>
+                <th class="py-3 px-4 text-[12px] font-semibold text-[#86868B] whitespace-nowrap">매장명</th>
+                <th class="py-3 px-4 text-[12px] font-semibold text-[#86868B] whitespace-nowrap">제품명</th>
+                <th class="py-3 px-4 sm:px-5 text-[12px] font-semibold text-[#86868B] whitespace-nowrap">클레임 유형</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-black/[0.05] text-[14px]">
+              <tr>
+                <td colspan="4" class="py-12 text-center text-[13px] text-[#86868B]">
+                  데이터를 불러오는 중입니다...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <!-- 4. 검색 및 클레임 리스트 -->
-    <input
-      type="text"
-      id="searchInput"
-      class="search-box"
-      placeholder="매장명, 제품명, 클레임 유형으로 검색..."
-      oninput="renderTable()"
-    />
-
-    <section class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>수신 일시</th>
-            <th>매장명</th>
-            <th>제품명</th>
-            <th>클레임 유형</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody">
-          <tr><td colspan="4" class="empty-msg">데이터를 불러오는 중입니다...</td></tr>
-        </tbody>
-      </table>
-    </section>
   </main>
 
   <script>
     let allClaims = [];
     let currentAlerts = [];
     let currentSettings = { days: 2, threshold: 3 };
+    let toastTimer = null;
 
-    async function loadDashboard() {
+    /**
+     * Apple Dynamic Island 스타일 플로팅 토스트 표시 (alert 대체)
+     */
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('appleToast');
+      const msgEl = document.getElementById('toastMessage');
+      const iconEl = document.getElementById('toastIcon');
+
+      msgEl.textContent = message;
+
+      if (type === 'error') {
+        iconEl.className = 'flex items-center justify-center w-4 h-4 rounded-full bg-[#FF3B30] text-white shrink-0';
+        iconEl.innerHTML = '<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>';
+      } else if (type === 'info') {
+        iconEl.className = 'flex items-center justify-center w-4 h-4 rounded-full bg-[#0071E3] text-white shrink-0';
+        iconEl.innerHTML = '<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" /></svg>';
+      } else {
+        iconEl.className = 'flex items-center justify-center w-4 h-4 rounded-full bg-[#34C759] text-white shrink-0';
+        iconEl.innerHTML = '<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>';
+      }
+
+      toast.classList.remove('opacity-0', '-translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-3');
+      }, 2800);
+    }
+
+    /**
+     * 클레임 유형별 Apple 시스템 컬러 틴트 배지 스타일 반환
+     */
+    function getAppleBadgeStyle(claimType) {
+      const palettes = [
+        'bg-[#0071E3]/10 text-[#0071E3]',
+        'bg-[#FF9500]/12 text-[#C93400]',
+        'bg-[#AF52DE]/12 text-[#8944AB]',
+        'bg-[#34C759]/12 text-[#248A3D]',
+        'bg-[#FF2D55]/10 text-[#D70015]',
+        'bg-[#5856D6]/10 text-[#3634A3]'
+      ];
+      const str = String(claimType || '');
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return palettes[Math.abs(hash) % palettes.length];
+    }
+
+    /**
+     * 다양한 날짜 문자열(YYYY-MM-DD HH:mm:ss, ISO, 한국어 오전/오후 등)을
+     * KST(+09:00) 기준 밀리초 타임스탬프로 안전하게 변환
+     */
+    function parseClaimDate(dateVal) {
+      if (!dateVal) return NaN;
+      if (dateVal instanceof Date) return dateVal.getTime();
+
+      const str = String(dateVal).trim();
+      if (!str) return NaN;
+
+      // 1. 이미 타임존(Z 또는 +09:00 등)이 포함된 ISO 형식인 경우
+      if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(str)) {
+        const isoTs = new Date(str).getTime();
+        if (!isNaN(isoTs)) return isoTs;
+      }
+
+      // 2. YYYY-MM-DD / YYYY.MM.DD / YYYY/MM/DD (+ 선택적 오전/오후 HH:mm:ss) 형식 파싱
+      const match = str.match(
+        /^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})\.?(?:[T\s]+(?:(오전|오후)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+      );
+      if (match) {
+        const year = match[1];
+        const month = match[2].padStart(2, '0');
+        const day = match[3].padStart(2, '0');
+        const meridiem = match[4];
+        let hour = match[5] ? parseInt(match[5], 10) : 0;
+        const minute = match[6] ? match[6].padStart(2, '0') : '00';
+        const second = match[7] ? match[7].padStart(2, '0') : '00';
+
+        if (meridiem === '오후' && hour < 12) hour += 12;
+        if (meridiem === '오전' && hour === 12) hour = 0;
+
+        const hourStr = String(hour).padStart(2, '0');
+        return new Date(`${year}-${month}-${day}T${hourStr}:${minute}:${second}+09:00`).getTime();
+      }
+
+      // 3. 기타 형식 폴백
+      return new Date(str.replace(' ', 'T') + '+09:00').getTime();
+    }
+
+    /**
+     * 전체 데이터에서 최근 N일 이내 발생 건만 필터링하여
+     * 기준 건수 이상인 경보 항목과 해당 기간 내 발생 이력만 산출
+     */
+    function computeRecentAlerts(claims, settings) {
+      const days = Number(settings.days) || 2;
+      const threshold = Number(settings.threshold) || 3;
+      const now = Date.now();
+      const windowMs = days * 24 * 60 * 60 * 1000;
+
+      // 최근 N일 이내에 발생한 클레임만 추출
+      const recentClaims = claims
+        .map(c => ({ ...c, _ts: parseClaimDate(c.date) }))
+        .filter(c => !isNaN(c._ts) && (now - c._ts) <= windowMs && c._ts <= (now + 60 * 1000));
+
+      // 제품명 + 클레임 유형별 그룹핑
+      const groupMap = new Map();
+      for (const item of recentClaims) {
+        const product = (item.product || '미분류').trim();
+        const claimType = (item.claimType || '기타').trim();
+        const key = `${product}|||${claimType}`;
+
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            product,
+            claimType,
+            history: []
+          });
+        }
+        groupMap.get(key).history.push(item);
+      }
+
+      // 기준 건수 이상인 항목만 필터링하고 각 이력을 최신순으로 정렬
+      const alerts = [];
+      for (const group of groupMap.values()) {
+        if (group.history.length >= threshold) {
+          group.history.sort((a, b) => b._ts - a._ts);
+          alerts.push({
+            product: group.product,
+            claimType: group.claimType,
+            count: group.history.length,
+            history: group.history
+          });
+        }
+      }
+
+      // 경보 건수가 많은 순, 동일하면 가장 최근 발생 순으로 정렬
+      alerts.sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return (b.history[0]?._ts || 0) - (a.history[0]?._ts || 0);
+      });
+
+      return alerts;
+    }
+
+    async function loadDashboard(isManual = false) {
       const tbody = document.getElementById('tableBody');
-      tbody.innerHTML = '<tr><td colspan="4" class="empty-msg">데이터를 불러오는 중입니다...</td></tr>';
+      const refreshIcon = document.getElementById('refreshIcon');
+
+      if (isManual && refreshIcon) {
+        refreshIcon.classList.remove('spin-once');
+        void refreshIcon.offsetWidth;
+        refreshIcon.classList.add('spin-once');
+      }
+
+      if (allClaims.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-12 text-center text-[13px] text-[#86868B]">데이터를 불러오는 중입니다...</td></tr>';
+      }
 
       try {
         const res = await fetch('/api/dashboard');
@@ -361,21 +481,36 @@
         }
 
         allClaims = json.data || [];
-        currentAlerts = json.alerts || [];
-        currentSettings = json.settings || { days: 2, threshold: 3 };
+        currentSettings = {
+          days: Number(json.settings?.days) || 2,
+          threshold: Number(json.settings?.threshold) || 3
+        };
+
+        // 누적 기록이 아닌 최근 N일 기준 내역만으로 경보 재계산
+        currentAlerts = computeRecentAlerts(allClaims, currentSettings);
 
         // 요약 및 설정값 반영
-        document.getElementById('totalCount').textContent = allClaims.length + '건';
-        document.getElementById('alertCount').textContent = currentAlerts.length + '건';
-        document.getElementById('currentRule').textContent = `${currentSettings.days}일 내 ${currentSettings.threshold}건`;
+        document.getElementById('totalCount').textContent = `${allClaims.length}건`;
+        document.getElementById('alertCount').textContent = `${currentAlerts.length}건`;
+        document.getElementById('currentRule').textContent = `최근 ${currentSettings.days}일 · ${currentSettings.threshold}건`;
         document.getElementById('inputDays').value = currentSettings.days;
         document.getElementById('inputThreshold').value = currentSettings.threshold;
 
-        // 경보 배너 및 드롭다운 렌더링
+        // 마지막 업데이트 시간 표시
+        const nowStr = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('lastSyncText').textContent = `업데이트 · ${nowStr}`;
+
         renderAlerts();
         renderTable();
+
+        if (isManual) {
+          showToast('최신 데이터로 업데이트되었습니다.', 'success');
+        }
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="4" class="empty-msg">오류: ${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="py-12 text-center text-[13px] text-[#FF3B30]">오류: ${escapeHtml(err.message)}</td></tr>`;
+        if (isManual) {
+          showToast('데이터를 불러오지 못했습니다.', 'error');
+        }
       }
     }
 
@@ -385,49 +520,59 @@
       const cardHint = document.getElementById('alertCardHint');
 
       if (currentAlerts.length === 0) {
-        banner.classList.remove('active');
-        cardHint.style.display = 'none';
+        banner.classList.add('hidden');
+        cardHint.classList.add('hidden');
+        cardHint.classList.remove('inline-flex');
+        alertList.innerHTML = '';
         return;
       }
 
-      cardHint.style.display = 'block';
+      cardHint.classList.remove('hidden');
+      cardHint.classList.add('inline-flex');
       document.getElementById('alertTitle').textContent =
-        `🚨 경보 발생 (${currentSettings.days}일 내 ${currentSettings.threshold}건 이상)`;
-
-      const now = Date.now();
-      const windowMs = currentSettings.days * 24 * 60 * 60 * 1000;
+        `경보 발생 · 최근 ${currentSettings.days}일 내 ${currentSettings.threshold}건 이상`;
 
       alertList.innerHTML = currentAlerts.map((a, idx) => {
-        // 해당 경보 항목의 발생 이력 필터링 (최신순)
-        const matchingHistory = allClaims.filter(c => {
-          if (c.product !== a.product || c.claimType !== a.claimType) return false;
-          const ts = new Date(String(c.date).replace(' ', 'T') + '+09:00').getTime();
-          return !isNaN(ts) ? (now - ts <= windowMs) : true;
-        }).slice(0, a.count);
-
-        const historyRowsHtml = matchingHistory.length > 0
-          ? matchingHistory.map(h => `
-              <div class="history-item">
-                <span class="history-store">${escapeHtml(h.store)}</span>
-                <span class="history-date">${escapeHtml(String(h.date).slice(0, 16))}</span>
+        const historyRowsHtml = a.history.length > 0
+          ? a.history.map(h => `
+              <div class="flex items-center justify-between py-2 px-3 rounded-lg bg-[#F5F5F7]/80 text-[13px]">
+                <span class="font-medium text-[#1D1D1F]">${escapeHtml(h.store)}</span>
+                <span class="text-[12px] text-[#86868B] tabular-nums">${escapeHtml(String(h.date).slice(0, 16))}</span>
               </div>
             `).join('')
-          : '<div class="history-item"><span>상세 이력을 찾을 수 없습니다.</span></div>';
+          : '<div class="py-2 text-[13px] text-[#86868B]">상세 이력을 찾을 수 없습니다.</div>';
 
         return `
-          <li class="alert-item-wrap">
-            <div class="alert-item-header" id="alert-header-${idx}" onclick="toggleAlertHistory(${idx})">
-              <span>• <strong>${escapeHtml(a.product)}</strong> [${escapeHtml(a.claimType)}] — <strong>${a.count}건</strong></span>
-              <span class="alert-arrow">▾</span>
+          <li>
+            <div
+              id="alert-header-${idx}"
+              onclick="toggleAlertHistory(${idx})"
+              class="alert-item-header flex items-center justify-between px-5 py-3.5 hover:bg-[#F5F5F7]/60 transition-colors cursor-pointer select-none"
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[14px] font-semibold text-[#1D1D1F]">${escapeHtml(a.product)}</span>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FF3B30]/10 text-[#D70015]">
+                  ${escapeHtml(a.claimType)}
+                </span>
+                <span class="text-[13px] font-bold text-[#D70015] tabular-nums">
+                  ${a.count}건
+                </span>
+                <span class="text-[12px] text-[#86868B]">
+                  (최근 ${currentSettings.days}일)
+                </span>
+              </div>
+              <svg class="alert-arrow w-4 h-4 text-[#86868B] shrink-0 ml-2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+              </svg>
             </div>
-            <div class="alert-dropdown" id="alert-detail-${idx}">
+            <div id="alert-detail-${idx}" class="alert-dropdown px-5 pb-4 pt-1 space-y-1.5 bg-white">
               ${historyRowsHtml}
             </div>
           </li>
         `;
       }).join('');
 
-      banner.classList.add('active');
+      banner.classList.remove('hidden');
     }
 
     // 개별 경보 항목 클릭 시 발생 이력 드롭다운 토글
@@ -443,7 +588,7 @@
     // '현재 경보 항목' 요약 카드 클릭 시 경보 영역으로 이동 및 첫 번째 드롭다운 열기
     function handleSummaryCardClick() {
       if (currentAlerts.length === 0) {
-        alert('현재 기준 건수를 초과한 경보 항목이 없습니다.');
+        showToast(`최근 ${currentSettings.days}일 내 기준을 초과한 경보가 없습니다.`, 'info');
         return;
       }
       const banner = document.getElementById('alertBanner');
@@ -453,6 +598,25 @@
       if (firstDetail && !firstDetail.classList.contains('open')) {
         toggleAlertHistory(0);
       }
+    }
+
+    // 검색 입력 및 지우기 버튼 상태 제어
+    function handleSearchInput() {
+      const input = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (input.value.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderTable();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      handleSearchInput();
+      input.focus();
     }
 
     function renderTable() {
@@ -466,7 +630,7 @@
 
       const tbody = document.getElementById('tableBody');
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-msg">표시할 클레임 내역이 없습니다.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="py-12 text-center text-[13px] text-[#86868B]">표시할 클레임 내역이 없습니다.</td></tr>';
         return;
       }
 
@@ -474,16 +638,25 @@
         const parts = String(c.date || '').split(' ');
         const datePart = parts[0] || '';
         const timePart = parts[1] ? parts[1].slice(0, 5) : '';
+        const badgeStyle = getAppleBadgeStyle(c.claimType);
 
         return `
-          <tr>
-            <td class="date-cell">
-              <span class="date-main">${escapeHtml(datePart)}</span>
-              <span class="date-sub">${escapeHtml(timePart)}</span>
+          <tr class="hover:bg-[#F5F5F7]/70 transition-colors">
+            <td class="py-3.5 px-4 sm:px-5 whitespace-nowrap tabular-nums">
+              <div class="text-[13px] font-medium text-[#1D1D1F]">${escapeHtml(datePart)}</div>
+              <div class="text-[12px] text-[#86868B]">${escapeHtml(timePart)}</div>
             </td>
-            <td class="store-cell">${escapeHtml(c.store)}</td>
-            <td><strong>${escapeHtml(c.product)}</strong></td>
-            <td><span class="badge">${escapeHtml(c.claimType)}</span></td>
+            <td class="py-3.5 px-4 text-[14px] text-[#1D1D1F] min-w-[110px] break-keep">
+              ${escapeHtml(c.store)}
+            </td>
+            <td class="py-3.5 px-4 text-[14px] font-semibold text-[#1D1D1F]">
+              ${escapeHtml(c.product)}
+            </td>
+            <td class="py-3.5 px-4 sm:px-5 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[12px] font-semibold ${badgeStyle}">
+                ${escapeHtml(c.claimType)}
+              </span>
+            </td>
           </tr>
         `;
       }).join('');
@@ -501,19 +674,19 @@
         });
         const json = await res.json();
         if (json.status === 'saved') {
-          alert(`경보 기준이 [${days}일 내 ${threshold}건]으로 저장되었습니다.`);
-          loadDashboard();
+          showToast(`경보 기준이 [최근 ${days}일 내 ${threshold}건]으로 저장되었습니다.`, 'success');
+          loadDashboard(false);
         } else {
-          alert('저장에 실패했습니다.');
+          showToast('기준 저장에 실패했습니다.', 'error');
         }
       } catch (err) {
-        alert('저장 중 오류 발생: ' + err.message);
+        showToast('저장 중 오류 발생: ' + err.message, 'error');
       }
     }
 
     function downloadExcel() {
       if (allClaims.length === 0) {
-        alert('다운로드할 데이터가 없습니다.');
+        showToast('다운로드할 데이터가 없습니다.', 'info');
         return;
       }
       const rows = allClaims.map(c => ({
@@ -529,6 +702,7 @@
 
       const today = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(workbook, `클레임_모니터링_${today}.xlsx`);
+      showToast('엑셀 파일 다운로드를 시작합니다.', 'success');
     }
 
     function escapeHtml(str) {
@@ -539,7 +713,7 @@
         .replace(/"/g, '&quot;');
     }
 
-    loadDashboard();
+    loadDashboard(false);
   </script>
 </body>
 </html>
